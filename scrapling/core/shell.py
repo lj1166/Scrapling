@@ -9,7 +9,7 @@ from inspect import signature, Parameter
 from tempfile import mkstemp as make_temp_file
 from argparse import ArgumentParser, SUPPRESS
 from webbrowser import open as open_in_browser
-from urllib.parse import urlparse, urlunparse, parse_qsl
+from urllib.parse import urlparse, urlunparse, parse_qsl, unquote_plus
 from logging import (
     DEBUG,
     INFO,
@@ -325,14 +325,19 @@ class CurlParser:
         elif parsed_args.data is not None:
             data_payload = "&".join(parsed_args.data)
 
-        elif parsed_args.data_urlencode:  # pragma: no cover
-            # Combine and parse urlencoded data
-            combined_data = "&".join(parsed_args.data_urlencode)
-            try:
-                data_payload = dict(parse_qsl(combined_data, keep_blank_values=True))
-            except Exception as e:
-                log.warning(f"Could not parse urlencoded data '{combined_data}': {e}. Treating as raw string.")
-                data_payload = combined_data
+        elif parsed_args.data_urlencode:
+            # curl expects an encoded name but a raw value. Fetcher encodes the values when sending.
+            data_payload = {}
+            for field in parsed_args.data_urlencode:
+                name, _, value = field.partition("=")
+                name = unquote_plus(name)
+                if name in data_payload:
+                    previous = data_payload[name]
+                    if not isinstance(previous, list):
+                        data_payload[name] = [previous]
+                    data_payload[name].append(value)
+                else:
+                    data_payload[name] = value
 
         # Check if raw data looks like JSON, prefer 'json' param if so
         if isinstance(data_payload, str):

@@ -66,6 +66,24 @@ class TestCurlParser:
 
         assert request.json_data == {"key": "value"}
 
+    @pytest.mark.parametrize("flag", ["", "-G"])
+    def test_curl_data_urlencode_preserves_values(self, parser: CurlParser, flag: str) -> None:
+        """Each --data-urlencode argument supplies one raw value, even with form delimiters."""
+        request = parser.parse(
+            f"curl {flag} https://example.com/search --data-urlencode 'q=C++ & R&D' "
+            "--data-urlencode 'next=/items?a=1&b=%2F' --data-urlencode 'empty=' "
+            "--data-urlencode 'tag%5B%5D=a+b' --data-urlencode 'tag%5B%5D=c&d'"
+        )
+        assert request is not None
+        expected = {"q": "C++ & R&D", "next": "/items?a=1&b=%2F", "empty": "", "tag[]": ["a+b", "c&d"]}
+        if flag:
+            assert request.method == "get"
+            assert request.params == expected
+            assert request.data is None
+        else:
+            assert request.method == "post"
+            assert request.data == expected
+
     def test_curl_with_ansi_c_quoted_values(self, parser):
         """DevTools "Copy as cURL" writes values with ' or newlines as $'...'"""
         request = parser.parse(
